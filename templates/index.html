@@ -1,175 +1,148 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>AI-Powered Database Schema Designer</title>
-    <script src="https://cdn.jsdelivr.net/npm/mermaid/dist/mermaid.min.js"></script>
-    <style>
-        body {
-            font-family: Arial, sans-serif;
-            max-width: 1200px;
-            margin: 0 auto;
-            padding: 20px;
-            line-height: 1.6;
-        }
-        .container {
-            display: flex;
-            flex-direction: column;
-            gap: 20px;
-        }
-        .section {
-            background: #f9f9f9;
-            padding: 20px;
-            border-radius: 5px;
-            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
-        }
-        textarea, input, select {
-            width: 100%;
-            padding: 8px;
-            margin: 5px 0 15px;
-            border: 1px solid #ddd;
-            border-radius: 4px;
-        }
-        button {
-            background-color: #4CAF50;
-            color: white;
-            padding: 10px 15px;
-            border: none;
-            border-radius: 4px;
-            cursor: pointer;
-            margin-right: 10px;
-        }
-        button:hover {
-            background-color: #45a049;
-        }
-        .error {
-            color: red;
-            margin: 10px 0;
-        }
-        .success {
-            color: green;
-            margin: 10px 0;
-        }
-        .mermaid {
-            background: white;
-            padding: 20px;
-            border-radius: 5px;
-            margin: 20px 0;
-        }
-        pre {
-            background: #f5f5f5;
-            padding: 15px;
-            border-radius: 5px;
-            overflow-x: auto;
-        }
-        .expandable {
-            border: 1px solid #ddd;
-            padding: 10px;
-            margin: 10px 0;
-            border-radius: 5px;
-        }
-        .expandable-header {
-            font-weight: bold;
-            cursor: pointer;
-        }
-    </style>
-</head>
-<body>
-    <div class="container">
-        <h1>AI-Powered Database Schema Designer</h1>
-        
-        {% if error %}
-        <div class="error">{{ error }}</div>
-        {% endif %}
-        
-        {% if success %}
-        <div class="success">{{ success }}</div>
-        {% endif %}
-        
-        <div class="section">
-            <h2>Database Connection Settings</h2>
-            <form method="post">
-                <select name="db_type" id="db_type">
+{% extends "base.html" %}
+
+{% block content %}
+    <div class="section">
+        <h2>Database Connection Settings</h2>
+        <form method="post">
+            <div class="mb-3">
+                <select name="db_type" id="db_type" class="form-select">
                     <option value="mysql">MySQL</option>
                     <option value="mongodb">MongoDB</option>
                 </select>
-                
-                <div id="mysql_settings">
-                    <input type="text" name="mysql_host" placeholder="MySQL Host" value="localhost">
-                    <input type="text" name="mysql_user" placeholder="MySQL Username" value="root">
-                    <input type="password" name="mysql_password" placeholder="MySQL Password">
-                    <input type="text" name="mysql_database" placeholder="MySQL Database Name" value="my_database">
-                    <button type="submit" name="test_mysql">Test MySQL Connection</button>
+            </div>
+            
+            <div id="mysql_settings">
+                <div class="mb-3">
+                    <input type="text" name="mysql_host" class="form-control" placeholder="MySQL Host" value="localhost">
                 </div>
-                
-                <div id="mongodb_settings" style="display:none;">
-                    <input type="text" name="mongo_host" placeholder="MongoDB URL">
-                    <input type="text" name="mongo_username" placeholder="MongoDB Username (optional)">
-                    <input type="password" name="mongo_password" placeholder="MongoDB Password (optional)">
-                    <input type="text" name="mongo_database" placeholder="MongoDB Database Name">
-                    <button type="submit" name="test_mongodb">Test MongoDB Connection</button>
+                <div class="mb-3">
+                    <input type="text" name="mysql_user" class="form-control" placeholder="MySQL Username" value="root">
                 </div>
-            </form>
-        </div>
-        
-        <div class="section">
-            <h2>Schema Generation</h2>
-            <form method="post">
-                <textarea name="description" rows="5" placeholder="Describe your application...">{% if description %}{{ description }}{% endif %}</textarea>
-                <select name="schema_type">
+                <div class="mb-3">
+                    <input type="password" name="mysql_password" class="form-control" placeholder="MySQL Password">
+                </div>
+                <div class="mb-3">
+                    <input type="text" name="mysql_database" class="form-control" placeholder="MySQL Database Name" value="my_database">
+                </div>
+                <button type="submit" name="test_mysql" class="btn btn-secondary mb-3">Test MySQL Connection</button>
+            </div>
+            
+            <div id="mongodb_settings" style="display:none;">
+                <div class="mb-3">
+                    <input type="text" name="mongo_host" class="form-control" placeholder="MongoDB URL">
+                </div>
+                <div class="mb-3">
+                    <input type="text" name="mongo_username" class="form-control" placeholder="MongoDB Username (optional)">
+                </div>
+                <div class="mb-3">
+                    <input type="password" name="mongo_password" class="form-control" placeholder="MongoDB Password (optional)">
+                </div>
+                <div class="mb-3">
+                    <input type="text" name="mongo_database" class="form-control" placeholder="MongoDB Database Name">
+                </div>
+                <button type="submit" name="test_mongodb" class="btn btn-secondary mb-3">Test MongoDB Connection</button>
+            </div>
+        </form>
+    </div>
+    
+    <div class="section">
+        <h2>Schema Generation</h2>
+        <form method="post">
+            <div class="mb-3">
+                <textarea name="description" class="form-control" rows="5" placeholder="Describe your application...">{% if description %}{{ description }}{% endif %}</textarea>
+            </div>
+            <div class="mb-3">
+                <select name="schema_type" class="form-select">
                     <option value="relational" {% if schema_type == 'Relational' %}selected{% endif %}>Relational</option>
                     <option value="nosql" {% if schema_type == 'NoSQL' %}selected{% endif %}>NoSQL</option>
                 </select>
-                <button type="submit" name="generate_schema">Generate Schema</button>
-            </form>
-        </div>
-        
-        {% if schema %}
-        <div class="section">
-            <h2>Generated Schema</h2>
-            <div class="expandable">
-                <div class="expandable-header">Schema JSON</div>
-                <pre>{{ schema|tojson(indent=2) }}</pre>
+            </div>
+            <button type="submit" name="generate_schema" class="btn btn-primary">Generate Schema</button>
+        </form>
+    </div>
+    
+    {% if schema %}
+    <div class="section">
+        <h2>Generated Schema</h2>
+        <div class="accordion mb-3" id="schemaAccordion">
+            <div class="accordion-item">
+                <h2 class="accordion-header">
+                    <button class="accordion-button" type="button" data-bs-toggle="collapse" data-bs-target="#schemaJson">
+                        Schema JSON
+                    </button>
+                </h2>
+                <div id="schemaJson" class="accordion-collapse collapse show">
+                    <div class="accordion-body">
+                        <pre>{{ schema|tojson(indent=2) }}</pre>
+                    </div>
+                </div>
             </div>
             
             {% if schema.explanation %}
-            <div class="expandable">
-                <div class="expandable-header">Schema Explanation</div>
-                <p>{{ schema.explanation }}</p>
-            </div>
-            {% endif %}
-            
-            <h3>Mermaid ER Diagram</h3>
-            <div class="mermaid">
-                {{ mermaid_code }}
-            </div>
-            
-            {% if schema.sql_code %}
-            <div class="expandable">
-                <div class="expandable-header">SQL Schema Code</div>
-                <pre>{{ schema.sql_code }}</pre>
-                <form method="post">
-                    <input type="hidden" name="sql_code" value="{{ schema.sql_code }}">
-                    <button type="submit" name="deploy_mysql">Create Tables in MySQL</button>
-                </form>
-            </div>
-            {% endif %}
-            
-            {% if schema.prisma_code %}
-            <div class="expandable">
-                <div class="expandable-header">Prisma Schema Code</div>
-                <pre>{{ schema.prisma_code }}</pre>
-                <form method="post">
-                    <input type="hidden" name="schema_json" value="{{ schema|tojson }}">
-                    <button type="submit" name="deploy_mongodb">Create Collections in MongoDB</button>
-                </form>
+            <div class="accordion-item">
+                <h2 class="accordion-header">
+                    <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#schemaExplanation">
+                        Schema Explanation
+                    </button>
+                </h2>
+                <div id="schemaExplanation" class="accordion-collapse collapse">
+                    <div class="accordion-body">
+                        <p>{{ schema.explanation }}</p>
+                    </div>
+                </div>
             </div>
             {% endif %}
         </div>
+        
+        <h3>Mermaid ER Diagram</h3>
+        <div class="mermaid">
+            {{ mermaid_code }}
+        </div>
+        
+        {% if schema.sql_code %}
+        <div class="accordion mb-3">
+            <div class="accordion-item">
+                <h2 class="accordion-header">
+                    <button class="accordion-button" type="button" data-bs-toggle="collapse" data-bs-target="#sqlCode">
+                        SQL Schema Code
+                    </button>
+                </h2>
+                <div id="sqlCode" class="accordion-collapse collapse show">
+                    <div class="accordion-body">
+                        <pre>{{ schema.sql_code }}</pre>
+                        <form method="post">
+                            <input type="hidden" name="sql_code" value="{{ schema.sql_code }}">
+                            <button type="submit" name="deploy_mysql" class="btn btn-success mt-2">Create Tables in MySQL</button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+        {% endif %}
+        
+        {% if schema.prisma_code %}
+        <div class="accordion">
+            <div class="accordion-item">
+                <h2 class="accordion-header">
+                    <button class="accordion-button" type="button" data-bs-toggle="collapse" data-bs-target="#prismaCode">
+                        Prisma Schema Code
+                    </button>
+                </h2>
+                <div id="prismaCode" class="accordion-collapse collapse show">
+                    <div class="accordion-body">
+                        <pre>{{ schema.prisma_code }}</pre>
+                        <form method="post">
+                            <input type="hidden" name="schema_json" value="{{ schema|tojson }}">
+                            <button type="submit" name="deploy_mongodb" class="btn btn-success mt-2">Create Collections in MongoDB</button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
         {% endif %}
     </div>
-
+    {% endif %}
+    
     <script>
         // Toggle between MySQL and MongoDB settings
         document.getElementById('db_type').addEventListener('change', function() {
@@ -182,16 +155,9 @@
             }
         });
         
-        // Initialize Mermaid
-        mermaid.initialize({startOnLoad:true});
-        
-        // Simple expand/collapse functionality
-        document.querySelectorAll('.expandable-header').forEach(header => {
-            header.addEventListener('click', function() {
-                const content = this.nextElementSibling;
-                content.style.display = content.style.display === 'none' ? 'block' : 'none';
-            });
+        // Initialize to show MySQL settings by default
+        document.addEventListener('DOMContentLoaded', function() {
+            document.getElementById('mysql_settings').style.display = 'block';
         });
     </script>
-</body>
-</html>
+{% endblock %}
