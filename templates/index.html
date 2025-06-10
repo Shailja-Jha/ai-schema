@@ -1,163 +1,90 @@
-{% extends "base.html" %}
-
-{% block content %}
-    <div class="section">
-        <h2>Database Connection Settings</h2>
-        <form method="post">
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Database Connection</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+</head>
+<body>
+    <div class="container mt-5">
+        <h1 class="mb-4">Database Connection Setup</h1>
+        
+        {% if error %}
+        <div class="alert alert-danger">{{ error }}</div>
+        {% endif %}
+        
+        {% if success %}
+        <div class="alert alert-success">{{ success }}</div>
+        {% endif %}
+        
+        <form method="POST">
             <div class="mb-3">
-                <select name="db_type" id="db_type" class="form-select">
-                    <option value="mysql">MySQL</option>
-                    <option value="mongodb">MongoDB</option>
+                <label class="form-label">Database Type</label>
+                <select name="db_type" class="form-select">
+                    <option value="MySQL">MySQL</option>
+                    <option value="MongoDB">MongoDB</option>
                 </select>
             </div>
             
-            <div id="mysql_settings">
+            <div id="mysql-fields">
                 <div class="mb-3">
-                    <input type="text" name="mysql_host" class="form-control" placeholder="MySQL Host" value="localhost">
+                    <label class="form-label">MySQL Host</label>
+                    <input type="text" name="mysql_host" class="form-control" value="{{ session.get('mysql_host', 'localhost') }}">
                 </div>
                 <div class="mb-3">
-                    <input type="text" name="mysql_user" class="form-control" placeholder="MySQL Username" value="root">
+                    <label class="form-label">MySQL Username</label>
+                    <input type="text" name="mysql_user" class="form-control" value="{{ session.get('mysql_user', 'root') }}">
                 </div>
                 <div class="mb-3">
-                    <input type="password" name="mysql_password" class="form-control" placeholder="MySQL Password">
+                    <label class="form-label">MySQL Password</label>
+                    <input type="password" name="mysql_password" class="form-control" value="{{ session.get('mysql_password', '') }}">
                 </div>
                 <div class="mb-3">
-                    <input type="text" name="mysql_database" class="form-control" placeholder="MySQL Database Name" value="my_database">
-                </div>
-                <button type="submit" name="test_mysql" class="btn btn-secondary mb-3">Test MySQL Connection</button>
-            </div>
-            
-            <div id="mongodb_settings" style="display:none;">
-                <div class="mb-3">
-                    <input type="text" name="mongo_host" class="form-control" placeholder="MongoDB URL">
-                </div>
-                <div class="mb-3">
-                    <input type="text" name="mongo_username" class="form-control" placeholder="MongoDB Username (optional)">
-                </div>
-                <div class="mb-3">
-                    <input type="password" name="mongo_password" class="form-control" placeholder="MongoDB Password (optional)">
-                </div>
-                <div class="mb-3">
-                    <input type="text" name="mongo_database" class="form-control" placeholder="MongoDB Database Name">
-                </div>
-                <button type="submit" name="test_mongodb" class="btn btn-secondary mb-3">Test MongoDB Connection</button>
-            </div>
-        </form>
-    </div>
-    
-    <div class="section">
-        <h2>Schema Generation</h2>
-        <form method="post">
-            <div class="mb-3">
-                <textarea name="description" class="form-control" rows="5" placeholder="Describe your application...">{% if description %}{{ description }}{% endif %}</textarea>
-            </div>
-            <div class="mb-3">
-                <select name="schema_type" class="form-select">
-                    <option value="relational" {% if schema_type == 'Relational' %}selected{% endif %}>Relational</option>
-                    <option value="nosql" {% if schema_type == 'NoSQL' %}selected{% endif %}>NoSQL</option>
-                </select>
-            </div>
-            <button type="submit" name="generate_schema" class="btn btn-primary">Generate Schema</button>
-        </form>
-    </div>
-    
-    {% if schema %}
-    <div class="section">
-        <h2>Generated Schema</h2>
-        <div class="accordion mb-3" id="schemaAccordion">
-            <div class="accordion-item">
-                <h2 class="accordion-header">
-                    <button class="accordion-button" type="button" data-bs-toggle="collapse" data-bs-target="#schemaJson">
-                        Schema JSON
-                    </button>
-                </h2>
-                <div id="schemaJson" class="accordion-collapse collapse show">
-                    <div class="accordion-body">
-                        <pre>{{ schema|tojson(indent=2) }}</pre>
-                    </div>
+                    <label class="form-label">MySQL Database Name</label>
+                    <input type="text" name="mysql_database" class="form-control" value="{{ session.get('mysql_database', 'my_database') }}">
                 </div>
             </div>
             
-            {% if schema.explanation %}
-            <div class="accordion-item">
-                <h2 class="accordion-header">
-                    <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#schemaExplanation">
-                        Schema Explanation
-                    </button>
-                </h2>
-                <div id="schemaExplanation" class="accordion-collapse collapse">
-                    <div class="accordion-body">
-                        <p>{{ schema.explanation }}</p>
-                    </div>
+            <div id="mongo-fields" style="display:none;">
+                <div class="mb-3">
+                    <label class="form-label">MongoDB URL</label>
+                    <input type="text" name="mongo_host" class="form-control" value="{{ session.get('mongo_host', '') }}">
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">MongoDB Username (optional)</label>
+                    <input type="text" name="mongo_username" class="form-control" value="{{ session.get('mongo_username', '') }}">
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">MongoDB Password (optional)</label>
+                    <input type="password" name="mongo_password" class="form-control" value="{{ session.get('mongo_password', '') }}">
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">MongoDB Database Name</label>
+                    <input type="text" name="mongo_database" class="form-control" value="{{ session.get('mongo_database', 'my_database') }}">
                 </div>
             </div>
-            {% endif %}
-        </div>
-        
-        <h3>Mermaid ER Diagram</h3>
-        <div class="mermaid">
-            {{ mermaid_code }}
-        </div>
-        
-        {% if schema.sql_code %}
-        <div class="accordion mb-3">
-            <div class="accordion-item">
-                <h2 class="accordion-header">
-                    <button class="accordion-button" type="button" data-bs-toggle="collapse" data-bs-target="#sqlCode">
-                        SQL Schema Code
-                    </button>
-                </h2>
-                <div id="sqlCode" class="accordion-collapse collapse show">
-                    <div class="accordion-body">
-                        <pre>{{ schema.sql_code }}</pre>
-                        <form method="post">
-                            <input type="hidden" name="sql_code" value="{{ schema.sql_code }}">
-                            <button type="submit" name="deploy_mysql" class="btn btn-success mt-2">Create Tables in MySQL</button>
-                        </form>
-                    </div>
-                </div>
-            </div>
-        </div>
-        {% endif %}
-        
-        {% if schema.prisma_code %}
-        <div class="accordion">
-            <div class="accordion-item">
-                <h2 class="accordion-header">
-                    <button class="accordion-button" type="button" data-bs-toggle="collapse" data-bs-target="#prismaCode">
-                        Prisma Schema Code
-                    </button>
-                </h2>
-                <div id="prismaCode" class="accordion-collapse collapse show">
-                    <div class="accordion-body">
-                        <pre>{{ schema.prisma_code }}</pre>
-                        <form method="post">
-                            <input type="hidden" name="schema_json" value="{{ schema|tojson }}">
-                            <button type="submit" name="deploy_mongodb" class="btn btn-success mt-2">Create Collections in MongoDB</button>
-                        </form>
-                    </div>
-                </div>
-            </div>
-        </div>
-        {% endif %}
+            
+            <button type="submit" name="test_connection" class="btn btn-primary">Test Connection</button>
+            <button type="submit" name="next_page" class="btn btn-success float-end">Continue to Schema Design</button>
+        </form>
     </div>
-    {% endif %}
     
     <script>
-        // Toggle between MySQL and MongoDB settings
-        document.getElementById('db_type').addEventListener('change', function() {
-            if (this.value === 'mysql') {
-                document.getElementById('mysql_settings').style.display = 'block';
-                document.getElementById('mongodb_settings').style.display = 'none';
+        document.querySelector('[name="db_type"]').addEventListener('change', function() {
+            if (this.value === 'MySQL') {
+                document.getElementById('mysql-fields').style.display = 'block';
+                document.getElementById('mongo-fields').style.display = 'none';
             } else {
-                document.getElementById('mysql_settings').style.display = 'none';
-                document.getElementById('mongodb_settings').style.display = 'block';
+                document.getElementById('mysql-fields').style.display = 'none';
+                document.getElementById('mongo-fields').style.display = 'block';
             }
         });
         
-        // Initialize to show MySQL settings by default
-        document.addEventListener('DOMContentLoaded', function() {
-            document.getElementById('mysql_settings').style.display = 'block';
-        });
+        // Initialize on page load
+        if (document.querySelector('[name="db_type"]').value === 'MySQL') {
+            document.getElementById('mysql-fields').style.display = 'block';
+        } else {
+            document.getElementById('mongo-fields').style.display = 'block';
+        }
     </script>
-{% endblock %}
+</body>
+</html>
