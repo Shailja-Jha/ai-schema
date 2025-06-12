@@ -8,9 +8,9 @@ import requests
 from typing import Dict
 from langchain_core.prompts import PromptTemplate
 from langchain_community.llms import Ollama
+import psycopg2
+from psycopg2 import Error as PgError
 import pymysql
-import pymongo
-from pymongo import MongoClient
 import mysql.connector
 from mysql.connector import Error
 
@@ -19,7 +19,7 @@ app.secret_key = 'your_secret_key_here'  # Change this for production
 
 # Initialize Ollama
 llm = Ollama(
-    model="mistral",
+    model="gemma3:4b",
     temperature=0.3,
     num_ctx=2000,
     timeout=120
@@ -94,17 +94,17 @@ def get_mysql_connection():
     except Error as e:
         return None
 
-def get_mongo_connection():
+def get_postgres_connection():
     try:
-        if session.get('mongo_username') and session.get('mongo_password'):
-            connection_string = f"mongodb://{session['mongo_username']}:{session['mongo_password']}@{session['mongo_host']}/{session['mongo_database']}"
-        else:
-            connection_string = f"{session['mongo_host']}"
-        
-        client = MongoClient(connection_string)
-        client.admin.command('ping')
-        return client
-    except Exception as e:
+        connection = psycopg2.connect(
+            host=session.get('postgres_host'),
+            user=session.get('postgres_user'),
+            password=session.get('postgres_password'),
+            dbname=session.get('postgres_database'),
+            port=session.get('postgres_port', '5432')
+        )
+        return connection
+    except PgError as e:
         return None
 
 def execute_mysql_queries(queries):
@@ -126,47 +126,38 @@ def execute_mysql_queries(queries):
             cursor.close()
             connection.close()
 
-def create_mongo_collections(schema):
-    client = get_mongo_connection()
-    if not client:
+def execute_postgres_queries(queries):
+    connection = get_postgres_connection()
+    if not connection:
         return False
     
     try:
-        db = client[session.get('mongo_database')]
-        
-        for collection in schema.get('collections', []):
-            db[collection['name']].insert_one({})
-            db[collection['name']].delete_many({})
-            
-            indexes = []
-            for field in collection.get('fields', []):
-                if 'unique' in field.get('constraints', []):
-                    indexes.append((field['name'], pymongo.ASCENDING))
-            
-            if indexes:
-                db[collection['name']].create_index(indexes, unique=True)
-        
+        cursor = connection.cursor()
+        for query in queries.split(';'):
+            if query.strip():
+                cursor.execute(query)
+        connection.commit()
         return True
-    except Exception as e:
+    except PgError as e:
         return False
     finally:
-        client.close()
+        if connection:
+            cursor.close()
+            connection.close()
 
 # ==============================================
 # SCHEMA GENERATION FUNCTIONS
 # ==============================================
 
 schema_prompt = PromptTemplate(
-    input_variables=["description", "schema_type"],
+    input_variables=["description"],
     template="""
 You are a database design expert. Generate a detailed database schema in JSON format ONLY based on:
 - Application description: {description}
-- Schema type: {schema_type}
 
 Output MUST be a SINGLE VALID JSON object with this EXACT structure:
 {{
-    "schema_type": "relational|nosql",
-    "tables|collections": [
+    "tables": [
         {{
             "name": "table_name",
             "fields": [
@@ -186,8 +177,8 @@ Output MUST be a SINGLE VALID JSON object with this EXACT structure:
         }}
     ],
     "explanation": "Brief design explanation",
-    "sql_code": "Include valid SQL CREATE TABLE statements for all tables, including PRIMARY and FOREIGN KEY constraints if relational. If nosql, leave empty string.",
-    "prisma_code": "Include valid Prisma schema code if nosql. If relational, leave empty string."
+    "mysql_code": "Include valid MySQL CREATE TABLE statements for all tables, including PRIMARY and FOREIGN KEY constraints",
+    "postgres_code": "Include valid PostgreSQL CREATE TABLE statements with specific PostgreSQL data types"
 }}
 
 IMPORTANT RULES:
@@ -195,8 +186,8 @@ IMPORTANT RULES:
 2. Ensure all quotes are straight double quotes (")
 3. No trailing commas in arrays/objects
 4. No comments or explanations outside the JSON
-5. The "sql_code" must be valid SQL CREATE statements for relational schemas
-6. The "prisma_code" must be valid Prisma schema for NoSQL databases
+5. The "mysql_code" must be valid MySQL CREATE statements
+6. The "postgres_code" must be valid PostgreSQL-specific CREATE statements
 7. Both code fields must come at the end (after explanation)
 8. All brackets and braces must be properly closed
 
@@ -233,16 +224,18 @@ def extract_json_from_response(response: str) -> Dict:
 
     return {"error": "Failed to extract valid JSON from response", "raw_response": cleaned[:500] + "..."}
 
-def generate_schema(description: str, schema_type: str) -> Dict:
+def generate_schema(description: str) -> Dict:
     try:
         chain = schema_prompt | llm
         response = chain.invoke({
-            "description": description,
-            "schema_type": schema_type
+            "description": description
         })
+        
+        print(response)
+        
         result = extract_json_from_response(response)
         if "error" in result:
-            result["raw_response"] = response[:1000]
+            result["raw_response"] = response
         return result
     except Exception as e:
         return {"error": f"Schema generation failed: {str(e)}", "raw_response": str(e)}
@@ -250,57 +243,89 @@ def generate_schema(description: str, schema_type: str) -> Dict:
 def create_mermaid_diagram(schema: Dict) -> str:
     if not schema or schema.get('error'):
         return """erDiagram
-    error((Error: Invalid Schema))"""
+    ERROR {
+        string message "Invalid Schema"
+    }"""
     
     try:
         diagram = ["erDiagram"]
-        items = schema.get('tables', []) if schema.get('schema_type') == 'relational' else schema.get('collections', [])
+        items = schema.get('tables', [])
         
+        # First pass: Create all entities with their attributes
         for item in items:
             if not isinstance(item, dict):
                 continue
                 
-            entity_lines = [f"{item.get('name', 'unnamed')} {{"]
+            table_name = item.get('name', 'unnamed')
+            entity_lines = [f"    {table_name} {{"]
+            
             for field in item.get('fields', []):
                 if not isinstance(field, dict):
                     continue
-                field_type = str(field.get('type', 'string')).upper()
+                
+                field_type = field.get('type', 'string')
                 field_name = field.get('name', 'unknown')
-                entity_lines.append(f"  {field_type} {field_name}")
-            entity_lines.append("}")
+                
+                # Handle constraints
+                constraints = [c.upper() for c in field.get('constraints', [])]
+                constraint_symbols = []
+                if "PRIMARY KEY" in constraints:
+                    constraint_symbols.append("PK")
+                if "FOREIGN KEY" in constraints:
+                    constraint_symbols.append("FK")
+                if "UNIQUE" in constraints:
+                    constraint_symbols.append("UK")
+                if "NOT NULL" in constraints:
+                    constraint_symbols.append("NN")
+                
+                constraint_str = f" ({', '.join(constraint_symbols)})" if constraint_symbols else ""
+                entity_lines.append(f"        {field_type} {field_name}{constraint_str}")
+            
+            entity_lines.append("    }")
             diagram.append("\n".join(entity_lines))
+        
+        # Second pass: Create all relationships
+        relationships_added = set()
         
         for item in items:
             if not isinstance(item, dict):
                 continue
                 
+            src_table = item.get('name', 'unknown')
+            
             for rel in item.get('relationships', []):
                 if not isinstance(rel, dict):
                     continue
                     
-                src = item.get('name', 'unknown')
-                dest = rel.get('related_to', 'unknown')
-                rel_type = str(rel.get('type', '1:N')).upper().replace("-", ":")
+                dest_table = rel.get('related_to', 'unknown')
+                rel_type = str(rel.get('type', '1:N')).upper().replace(":", "_").replace("-", "_")
                 rel_field = rel.get('field', '')
                 
-                if rel_type in ["1:1", "ONE_TO_ONE"]:
-                    connector = "||--||"
-                elif rel_type in ["1:N", "ONE_TO_MANY"]:
-                    connector = "||--o{"
-                elif rel_type in ["M:N", "MANY_TO_MANY"]:
-                    connector = "}o--o{"
-                else:
-                    connector = "--"
+                # Skip if relationship already added
+                relationship_key = f"{src_table}-{dest_table}-{rel_field}"
+                if relationship_key in relationships_added:
+                    continue
+                relationships_added.add(relationship_key)
                 
-                diagram.append(f'{src} {connector} {dest} : "{rel_field}"')
+                # Convert relationship type to Mermaid syntax
+                if rel_type in ["1_1", "ONE_TO_ONE"]:
+                    connector = " ||--|| "
+                elif rel_type in ["1_N", "ONE_TO_MANY"]:
+                    connector = " ||--o{ "
+                elif rel_type in ["N_M", "MANY_TO_MANY"]:
+                    connector = " }o--o{ "
+                else:
+                    connector = " -- "
+                
+                diagram.append(f"    {src_table}{connector}{dest_table} : \"{rel_field}\"")
         
         return "\n".join(diagram)
     
     except Exception as e:
         return f"""erDiagram
-    error((Diagram Generation Failed))
-    note{{
-        {str(e)[:100]}
+    ERROR {{
+        string message "Diagram Generation Failed"
+        string details "{str(e)}"
     }}"""
 
 # ==============================================
@@ -320,10 +345,11 @@ def index():
         session['mysql_user'] = request.form.get('mysql_user', 'root')
         session['mysql_password'] = request.form.get('mysql_password', '')
         session['mysql_database'] = request.form.get('mysql_database', 'my_database')
-        session['mongo_host'] = request.form.get('mongo_host', '')
-        session['mongo_username'] = request.form.get('mongo_username', '')
-        session['mongo_password'] = request.form.get('mongo_password', '')
-        session['mongo_database'] = request.form.get('mongo_database', 'my_database')
+        session['postgres_host'] = request.form.get('postgres_host', 'localhost')
+        session['postgres_user'] = request.form.get('postgres_user', 'postgres')
+        session['postgres_password'] = request.form.get('postgres_password', '')
+        session['postgres_database'] = request.form.get('postgres_database', 'postgres')
+        session['postgres_port'] = request.form.get('postgres_port', '5432')
         
         db_type = request.form.get('db_type', 'MySQL')
         
@@ -336,12 +362,12 @@ def index():
                 else:
                     return render_template('index.html', error="❌ MySQL connection failed!")
             else:
-                client = get_mongo_connection()
-                if client:
-                    client.close()
-                    return render_template('index.html', success="✅ MongoDB connection successful!")
+                conn = get_postgres_connection()
+                if conn:
+                    conn.close()
+                    return render_template('index.html', success="✅ PostgreSQL connection successful!")
                 else:
-                    return render_template('index.html', error="❌ MongoDB connection failed!")
+                    return render_template('index.html', error="❌ PostgreSQL connection failed!")
         
         if 'next_page' in request.form:
             return redirect(url_for('schema_design'))
@@ -353,12 +379,11 @@ def schema_design():
     if request.method == 'POST':
         if 'generate_schema' in request.form:
             description = request.form.get('description', '')
-            schema_type = request.form.get('schema_type', 'relational').lower()
             
             if not description:
                 return render_template('schema_design.html', error="Please provide an application description")
             
-            schema = generate_schema(description, schema_type)
+            schema = generate_schema(description)
             
             if schema.get('error'):
                 return render_template('schema_design.html', 
@@ -373,8 +398,8 @@ def schema_design():
         
         if 'deploy_mysql' in request.form:
             schema = session.get('generated_schema')
-            if schema and schema.get('sql_code'):
-                if execute_mysql_queries(schema['sql_code']):
+            if schema and schema.get('mysql_code'):
+                if execute_mysql_queries(schema['mysql_code']):
                     return render_template('schema_results.html', 
                                          schema=schema,
                                          mermaid_code=create_mermaid_diagram(schema),
@@ -385,28 +410,21 @@ def schema_design():
                                          mermaid_code=create_mermaid_diagram(schema),
                                          error="Failed to create tables in MySQL")
         
-        if 'deploy_mongo' in request.form:
+        if 'deploy_postgres' in request.form:
             schema = session.get('generated_schema')
-            if schema and schema.get('collections'):
-                if create_mongo_collections(schema):
+            if schema and schema.get('postgres_code'):
+                if execute_postgres_queries(schema['postgres_code']):
                     return render_template('schema_results.html', 
                                          schema=schema,
                                          mermaid_code=create_mermaid_diagram(schema),
-                                         success="✅ Collections created successfully in MongoDB!")
+                                         success="✅ Tables created successfully in PostgreSQL!")
                 else:
                     return render_template('schema_results.html', 
                                          schema=schema,
                                          mermaid_code=create_mermaid_diagram(schema),
-                                         error="Failed to create collections in MongoDB")
+                                         error="Failed to create tables in PostgreSQL")
     
     return render_template('schema_design.html')
-
-# ==============================================
-# TEMPLATES (would be in separate HTML files)
-# ==============================================
-
-# This would normally be in templates/index.html
-
 
 if __name__ == '__main__':
     app.run(debug=True)
