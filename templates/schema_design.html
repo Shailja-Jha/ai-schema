@@ -3,6 +3,16 @@
 <head>
     <title>Schema Design</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.0/font/bootstrap-icons.css" rel="stylesheet">
+    <style>
+        .form-switch .form-check-input {
+            width: 3em;
+            height: 1.5em;
+        }
+        .description-box {
+            min-height: 150px;
+        }
+    </style>
 </head>
 <body>
     <div class="container mt-5">
@@ -13,20 +23,43 @@
         {% endif %}
         
         <form method="POST">
-            <div class="mb-3">
-                <label class="form-label">Describe your application</label>
-                <textarea name="description" class="form-control" rows="4" placeholder="Example: An ecommerce platform with customers, orders, products, and reviews..."></textarea>
+            <div class="card mb-4">
+                <div class="card-header bg-primary text-white">
+                    <i class="bi bi-card-text"></i> Application Description
+                </div>
+                <div class="card-body">
+                    <div class="mb-3">
+                        <label class="form-label">Describe your application in detail:</label>
+                        <textarea name="description" class="form-control description-box" rows="5" placeholder="Example: An ecommerce platform with customers, orders, products, and reviews. Customers can place multiple orders, each order contains multiple products, and products can be reviewed by customers..."></textarea>
+                        <div class="form-text">Be as specific as possible for better results</div>
+                    </div>
+                </div>
             </div>
             
-            <div class="mb-3">
-                <label class="form-label">Select Schema Type</label>
-                <select name="schema_type" class="form-select">
-                    <option value="relational">Relational</option>
-                    <option value="nosql">NoSQL</option>
-                </select>
+            <div class="card mb-4">
+                <div class="card-header bg-primary text-white">
+                    <i class="bi bi-gear"></i> Schema Options
+                </div>
+                <div class="card-body">
+                    <div class="mb-3">
+                        <label class="form-label">Select Schema Type</label>
+                        <select name="schema_type" class="form-select">
+                            <option value="relational">Relational (Tables with relationships)</option>
+                        </select>
+                    </div>
+                    
+                    <div class="form-check form-switch mb-3">
+                        <input class="form-check-input" type="checkbox" name="include_sample_data" id="includeSampleData">
+                        <label class="form-check-label" for="includeSampleData">Include sample data</label>
+                    </div>
+                </div>
             </div>
             
-            <button type="submit" name="generate_schema" class="btn btn-primary">Generate Schema</button>
+            <div class="d-grid gap-2">
+                <button type="submit" name="generate_schema" class="btn btn-primary btn-lg">
+                    <i class="bi bi-magic"></i> Generate Schema
+                </button>
+            </div>
         </form>
     </div>
 </body>
