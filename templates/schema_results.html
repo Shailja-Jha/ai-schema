@@ -4,13 +4,14 @@
     <title>Schema Results</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.0/font/bootstrap-icons.css" rel="stylesheet">
-    <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/plantuml-encoder@1.4.0/dist/plantuml-encoder.min.js"></script>
     <style>
-        .mermaid {
+        .plantuml-diagram {
             background-color: #f8f9fa;
             padding: 20px;
             border-radius: 5px;
             overflow: auto;
+            text-align: center;
         }
         pre {
             background-color: #f8f9fa;
@@ -25,6 +26,12 @@
             position: absolute;
             right: 10px;
             top: 10px;
+        }
+        #plantuml-diagram-container {
+            min-height: 400px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
         }
     </style>
 </head>
@@ -50,13 +57,17 @@
         </div>
         
         <div class="card mb-4">
-            <div class="card-header bg-primary text-white">
+            <div class="card-header bg-primary text-white position-relative">
                 <i class="bi bi-diagram-3"></i> ER Diagram
+                <button class="btn btn-sm btn-light copy-btn" onclick="copyToClipboard('plantuml-code')">
+                    <i class="bi bi-clipboard"></i> Copy PlantUML
+                </button>
             </div>
             <div class="card-body">
-                <div class="mermaid">
-                    {{ mermaid_code }}
+                <div id="plantuml-diagram-container">
+                    <img id="plantuml-diagram" src="" alt="ER Diagram" class="img-fluid">
                 </div>
+                <pre id="plantuml-code" style="display: none;">{{ plantuml_code }}</pre>
             </div>
         </div>
         
@@ -150,16 +161,13 @@
     </div>
     
     <script>
-        mermaid.initialize({ 
-            startOnLoad: true,
-            theme: 'default',
-            er: {
-                layoutDirection: 'TB',
-                diagramPadding: 15,
-                nodeSpacing: 100,
-                rankSpacing: 100
-            }
-        });
+        // Generate PlantUML diagram using online server
+        function renderPlantUML() {
+            const plantumlCode = document.getElementById('plantuml-code').textContent;
+            const encoded = plantumlEncoder.encode(plantumlCode);
+            const diagramUrl = 'https://www.plantuml.com/plantuml/svg/' + encoded;
+            document.getElementById('plantuml-diagram').src = diagramUrl;
+        }
         
         function copyToClipboard(elementId) {
             const element = document.getElementById(elementId);
@@ -177,6 +185,9 @@
                 event.target.innerHTML = originalText;
             }, 2000);
         }
+        
+        // Render diagram when page loads
+        document.addEventListener('DOMContentLoaded', renderPlantUML);
     </script>
 </body>
 </html>
