@@ -251,6 +251,20 @@ entity ERROR {
     try:
         diagram = ["@startuml", "skinparam linetype ortho", "hide circle", "skinparam shadowing false"]
         
+        def simplify_type(field_type: str) -> str:
+            """Simplify type names by removing length specifications"""
+            if not isinstance(field_type, str):
+                return str(field_type)
+            if field_type.startswith("VARCHAR"):
+                return "VARCHAR"
+            if field_type.startswith("CHAR"):
+                return "CHAR"
+            if field_type.startswith("DECIMAL"):
+                # Keep the basic type but remove precision/scale if present
+                if "(" in field_type:
+                    return "DECIMAL"
+            return field_type
+        
         # First pass: Create all entities with their attributes
         for item in schema.get('tables', []):
             if not isinstance(item, dict):
@@ -263,7 +277,7 @@ entity ERROR {
                 if not isinstance(field, dict):
                     continue
                 
-                field_type = field.get('type', 'string')
+                field_type = simplify_type(field.get('type', 'string'))
                 field_name = field.get('name', 'unknown')
                 
                 # Handle constraints
@@ -272,12 +286,23 @@ entity ERROR {
                 if "PRIMARY KEY" in constraints:
                     constraint_symbols.append("*")
                 if "FOREIGN KEY" in constraints:
+
+                    constraint_symbols.append('"FK"')
+                if "UNIQUE" in constraints:
+                    constraint_symbols.append("UK")
+                if "NOT NULL" in constraints:
+                    constraint_symbols.append('"NN"')
+                
+                constraint_str = f" {' '.join(constraint_symbols)}" if constraint_symbols else ""
+                entity_lines.append(f"        {field_type} {field_name}{constraint_str}")
+
                     constraint_symbols.append("")
                 if "UNIQUE" in constraints:
                     constraint_symbols.append("")
                 
                 constraint_str = " ".join(constraint_symbols) if constraint_symbols else ""
                 entity_lines.append(f"    {constraint_str}{field_name} : {field_type}")
+
             
             entity_lines.append("}")
             diagram.append("\n".join(entity_lines))
@@ -317,16 +342,26 @@ entity ERROR {
                 
                 diagram.append(f"{src_table}{connector}{dest_table} : \"{rel_field}\"")
         
+
+        print("\n".join(diagram))
+
         diagram.append("@enduml")
+
         return "\n".join(diagram)
-    
     except Exception as e:
+
+        return f"""erDiagram
+    ERROR {{
+        string message "Error generating diagram: {str(e)}"
+    }}"""
+
         return f"""@startuml
 entity ERROR {{
     message: "Diagram Generation Failed"
     details: "{str(e)}"
 }}
 @enduml"""
+
 
 # ==============================================
 # FLASK ROUTES
