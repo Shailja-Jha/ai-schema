@@ -4,14 +4,13 @@
     <title>Schema Results</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.0/font/bootstrap-icons.css" rel="stylesheet">
-    <script src="https://cdn.jsdelivr.net/npm/plantuml-encoder@1.4.0/dist/plantuml-encoder.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
     <style>
-        .plantuml-diagram {
+        .mermaid {
             background-color: #f8f9fa;
             padding: 20px;
             border-radius: 5px;
             overflow: auto;
-            text-align: center;
         }
         pre {
             background-color: #f8f9fa;
@@ -26,12 +25,6 @@
             position: absolute;
             right: 10px;
             top: 10px;
-        }
-        #plantuml-diagram-container {
-            min-height: 400px;
-            display: flex;
-            justify-content: center;
-            align-items: center;
         }
     </style>
 </head>
@@ -57,17 +50,13 @@
         </div>
         
         <div class="card mb-4">
-            <div class="card-header bg-primary text-white position-relative">
+            <div class="card-header bg-primary text-white">
                 <i class="bi bi-diagram-3"></i> ER Diagram
-                <button class="btn btn-sm btn-light copy-btn" onclick="copyToClipboard('plantuml-code')">
-                    <i class="bi bi-clipboard"></i> Copy PlantUML
-                </button>
             </div>
             <div class="card-body">
-                <div id="plantuml-diagram-container">
-                    <img id="plantuml-diagram" src="" alt="ER Diagram" class="img-fluid">
+                <div class="mermaid">
+                    {{ mermaid_code }}
                 </div>
-                <pre id="plantuml-code" style="display: none;">{{ plantuml_code }}</pre>
             </div>
         </div>
         
@@ -133,41 +122,19 @@
                 </div>
             </div>
         </div>
-        
-        <div class="card">
-            <div class="card-header bg-secondary text-white">
-                <i class="bi bi-chat-square-text"></i> Feedback
-            </div>
-            <div class="card-body">
-                <form method="POST">
-                    <div class="mb-3">
-                        <label class="form-label">How satisfied are you with this schema?</label>
-                        <div class="d-flex align-items-center">
-                            <span class="me-2">0%</span>
-                            <input type="range" name="satisfaction" class="form-range" min="0" max="100" value="50">
-                            <span class="ms-2">100%</span>
-                        </div>
-                    </div>
-                    <div class="mb-3">
-                        <label class="form-label">Comments (optional)</label>
-                        <textarea name="comments" class="form-control" rows="2"></textarea>
-                    </div>
-                    <button type="submit" name="submit_feedback" class="btn btn-secondary">
-                        <i class="bi bi-send"></i> Submit Feedback
-                    </button>
-                </form>
-            </div>
-        </div>
     </div>
     
     <script>
-        // Generate PlantUML diagram using online server
-        function renderPlantUML() {
-            const plantumlCode = document.getElementById('plantuml-code').textContent;
-            const encoded = plantumlEncoder.encode(plantumlCode);
-            const diagramUrl = 'https://www.plantuml.com/plantuml/svg/' + encoded;
-            document.getElementById('plantuml-diagram').src = diagramUrl;
-        }
+        mermaid.initialize({ 
+            startOnLoad: true,
+            theme: 'default',
+            er: {
+                layoutDirection: 'TB',
+                diagramPadding: 15,
+                nodeSpacing: 100,
+                rankSpacing: 100
+            }
+        });
         
         function copyToClipboard(elementId) {
             const element = document.getElementById(elementId);
@@ -185,9 +152,6 @@
                 event.target.innerHTML = originalText;
             }, 2000);
         }
-        
-        // Render diagram when page loads
-        document.addEventListener('DOMContentLoaded', renderPlantUML);
     </script>
 </body>
 </html>

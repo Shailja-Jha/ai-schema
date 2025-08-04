@@ -202,7 +202,7 @@ def extract_json_from_response(response: str) -> Dict:
     except json.JSONDecodeError:
         pass
 
-    code_blocks = re.findall(r'```(?:json)?\n(.*?)\n```', cleaned, re.DOTALL)
+    code_blocks = re.findall(r'(?:json)?\n(.*?)\n', cleaned, re.DOTALL)
     for block in code_blocks:
         try:
             return json.loads(block.strip())
@@ -240,16 +240,16 @@ def generate_schema(description: str) -> Dict:
     except Exception as e:
         return {"error": f"Schema generation failed: {str(e)}", "raw_response": str(e)}
 
-def create_plantuml_diagram(schema: Dict) -> str:
+def create_mermaid_diagram(schema: Dict) -> str:
     if not schema or schema.get('error'):
-        return """@startuml
-entity ERROR {
-    message: "Invalid Schema"
-}
-@enduml"""
+        return """erDiagram
+    ERROR {
+        string message "Invalid Schema"
+    }"""
     
     try:
-        diagram = ["@startuml", "skinparam linetype ortho", "hide circle", "skinparam shadowing false"]
+        diagram = ["erDiagram"]
+        items = schema.get('tables', [])
         
         def simplify_type(field_type: str) -> str:
             """Simplify type names by removing length specifications"""
@@ -266,12 +266,12 @@ entity ERROR {
             return field_type
         
         # First pass: Create all entities with their attributes
-        for item in schema.get('tables', []):
+        for item in items:
             if not isinstance(item, dict):
                 continue
                 
             table_name = item.get('name', 'unnamed')
-            entity_lines = [f"entity {table_name} {{"]
+            entity_lines = [f"    {table_name} {{"]
             
             for field in item.get('fields', []):
                 if not isinstance(field, dict):
@@ -284,9 +284,8 @@ entity ERROR {
                 constraints = [c.upper() for c in field.get('constraints', [])]
                 constraint_symbols = []
                 if "PRIMARY KEY" in constraints:
-                    constraint_symbols.append("*")
+                    constraint_symbols.append("PK")
                 if "FOREIGN KEY" in constraints:
-
                     constraint_symbols.append('"FK"')
                 if "UNIQUE" in constraints:
                     constraint_symbols.append("UK")
@@ -295,22 +294,14 @@ entity ERROR {
                 
                 constraint_str = f" {' '.join(constraint_symbols)}" if constraint_symbols else ""
                 entity_lines.append(f"        {field_type} {field_name}{constraint_str}")
-
-                    constraint_symbols.append("")
-                if "UNIQUE" in constraints:
-                    constraint_symbols.append("")
-                
-                constraint_str = " ".join(constraint_symbols) if constraint_symbols else ""
-                entity_lines.append(f"    {constraint_str}{field_name} : {field_type}")
-
             
-            entity_lines.append("}")
+            entity_lines.append("    }")
             diagram.append("\n".join(entity_lines))
         
         # Second pass: Create all relationships
         relationships_added = set()
         
-        for item in schema.get('tables', []):
+        for item in items:
             if not isinstance(item, dict):
                 continue
                 
@@ -321,7 +312,7 @@ entity ERROR {
                     continue
                     
                 dest_table = rel.get('related_to', 'unknown')
-                rel_type = str(rel.get('type', '1:N')).upper().replace(":", "").replace("-", "")
+                rel_type = str(rel.get('type', '1:N')).upper().replace(":", "_").replace("-", "_")
                 rel_field = rel.get('field', '')
                 
                 # Skip if relationship already added
@@ -330,38 +321,25 @@ entity ERROR {
                     continue
                 relationships_added.add(relationship_key)
                 
-                # Convert relationship type to PlantUML syntax
-                if rel_type in ["11", "ONE_TO_ONE"]:
+                # Convert relationship type to Mermaid syntax
+                if rel_type in ["1_1", "ONE_TO_ONE"]:
                     connector = " ||--|| "
-                elif rel_type in ["1N", "ONE_TO_MANY"]:
+                elif rel_type in ["1_N", "ONE_TO_MANY"]:
                     connector = " ||--o{ "
-                elif rel_type in ["NM", "MANY_TO_MANY"]:
+                elif rel_type in ["M_N", "N_M", "MANY_TO_MANY"]:
                     connector = " }o--o{ "
                 else:
                     connector = " -- "
                 
-                diagram.append(f"{src_table}{connector}{dest_table} : \"{rel_field}\"")
+                diagram.append(f"    {src_table}{connector}{dest_table} : \"{rel_field}\"")
         
-
         print("\n".join(diagram))
-
-        diagram.append("@enduml")
-
         return "\n".join(diagram)
     except Exception as e:
-
         return f"""erDiagram
     ERROR {{
         string message "Error generating diagram: {str(e)}"
     }}"""
-
-        return f"""@startuml
-entity ERROR {{
-    message: "Diagram Generation Failed"
-    details: "{str(e)}"
-}}
-@enduml"""
-
 
 # ==============================================
 # FLASK ROUTES
@@ -425,11 +403,11 @@ def schema_design():
                                       error=f"{schema['error']}\n\nRaw response preview:\n{schema.get('raw_response', 'None')}")
             
             session['generated_schema'] = schema
-            plantuml_code = create_plantuml_diagram(schema)
+            mermaid_code = create_mermaid_diagram(schema)
             
             return render_template('schema_results.html', 
                                  schema=schema,
-                                 plantuml_code=plantuml_code)
+                                 mermaid_code=mermaid_code)
         
         if 'deploy_mysql' in request.form:
             schema = session.get('generated_schema')
@@ -437,12 +415,12 @@ def schema_design():
                 if execute_mysql_queries(schema['mysql_code']):
                     return render_template('schema_results.html', 
                                          schema=schema,
-                                         plantuml_code=create_plantuml_diagram(schema),
+                                         mermaid_code=create_mermaid_diagram(schema),
                                          success="✅ Tables created successfully in MySQL!")
                 else:
                     return render_template('schema_results.html', 
                                          schema=schema,
-                                         plantuml_code=create_plantuml_diagram(schema),
+                                         mermaid_code=create_mermaid_diagram(schema),
                                          error="Failed to create tables in MySQL")
         
         if 'deploy_postgres' in request.form:
@@ -451,15 +429,16 @@ def schema_design():
                 if execute_postgres_queries(schema['postgres_code']):
                     return render_template('schema_results.html', 
                                          schema=schema,
-                                         plantuml_code=create_plantuml_diagram(schema),
+                                         mermaid_code=create_mermaid_diagram(schema),
                                          success="✅ Tables created successfully in PostgreSQL!")
                 else:
                     return render_template('schema_results.html', 
                                          schema=schema,
-                                         plantuml_code=create_plantuml_diagram(schema),
+                                         mermaid_code=create_mermaid_diagram(schema),
                                          error="Failed to create tables in PostgreSQL")
     
     return render_template('schema_design.html')
 
 if __name__ == '__main__':
     app.run(debug=True)
+
